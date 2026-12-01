@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel da Estação Meteorológica</title>
+<style>
+:root{
+  --fundo:#e9eff2; --cartao:#ffffff; --tinta:#12303f; --suave:#5a7482; --linha:#cfdbe1;
+  --temp:#c76a00; --hum:#0b7a8c; --ok:#1f8a4c; --erro:#c0392b; --na:#8a9aa5; --botao:#12303f; --botao-txt:#ffffff;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--fundo:#0d1b24; --cartao:#14293a; --tinta:#e6eef3; --suave:#93aab8; --linha:#27465a;
+  --temp:#f0a04b; --hum:#4fc3d4; --ok:#4cc784; --erro:#ff7b6b; --na:#6f8794; --botao:#e6eef3; --botao-txt:#0d1b24; color-scheme:dark;}
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--fundo);color:var(--tinta);font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+[hidden]{display:none!important}
+h1,h2,h3{margin:0;line-height:1.2}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--hum);outline-offset:2px}
+
+/* ---------- Entrada ---------- */
+#auth{min-height:100vh;display:grid;place-items:center;padding:24px}
+.caixa{width:100%;max-width:400px;background:var(--cartao);border:1px solid var(--linha);border-radius:10px;padding:28px}
+.caixa h1{font-size:1.5rem;margin-bottom:4px}
+.caixa p{margin:0 0 20px;color:var(--suave)}
+.abas{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--linha);border-radius:8px;overflow:hidden;margin-bottom:20px}
+.abas button{background:none;border:0;padding:10px;cursor:pointer;color:var(--suave)}
+.abas button[aria-selected=true]{background:var(--botao);color:var(--botao-txt);font-weight:600}
+label{display:block;font-size:.9rem;font-weight:600;margin:14px 0 4px}
+input{width:100%;padding:10px 12px;border:1px solid var(--linha);border-radius:8px;background:var(--fundo)}
+.btn{display:inline-block;background:var(--botao);color:var(--botao-txt);border:0;border-radius:8px;padding:11px 18px;font-weight:600;cursor:pointer}
+.btn.sec{background:none;color:var(--tinta);border:1px solid var(--linha)}
+#form .btn{width:100%;margin-top:20px}
+#erro{color:var(--erro);min-height:1.4em;margin:12px 0 0;font-size:.9rem}
+
+/* ---------- Painel ---------- */
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--linha);background:var(--cartao)}
+header h1{font-size:1.2rem}
+.quem{display:flex;align-items:center;gap:12px;color:var(--suave)}
+main{max-width:1100px;margin:0 auto;padding:24px;display:grid;gap:20px}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:10px;padding:20px}
+.cartao h2{font-size:1rem;margin-bottom:14px}
+.leitura{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px}
+.grande{font-size:3.4rem;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.grande small{font-size:1.4rem;color:var(--suave);margin-left:4px}
+.rot{color:var(--suave);font-size:.9rem;margin-top:6px}
+#vt .grande{color:var(--temp)} #vh .grande{color:var(--hum)}
+.vivo{display:inline-flex;align-items:center;gap:8px;font-size:.9rem}
+.ponto{width:11px;height:11px;border-radius:50%;background:var(--na);flex:none}
+.ponto.ok{background:var(--ok)} .ponto.erro{background:var(--erro)}
+.estados{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.comp{border:1px solid var(--linha);border-radius:8px;padding:12px 14px}
+.comp b{display:flex;align-items:center;gap:8px}
+.comp span{display:block;color:var(--suave);font-size:.85rem;margin-top:2px}
+.comp em{font-style:normal;font-size:.85rem;font-weight:600}
+canvas{width:100%;height:260px;display:block}
+.legenda{display:flex;gap:18px;font-size:.85rem;color:var(--suave);margin-top:8px}
+.legenda i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}
+.tab{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--linha);white-space:nowrap}
+th{color:var(--suave);font-weight:600;font-size:.85rem}
+.acoes{display:flex;flex-wrap:wrap;gap:10px}
+.nota{color:var(--suave);font-size:.85rem;margin:12px 0 0}
+@media (max-width:600px){main{padding:16px}.grande{font-size:2.8rem}}
+</style>
+</head>
+<body>
+
+<!-- ============ CADASTRO E LOGIN ============ -->
+<section id="auth">
+  <div class="caixa">
+    <h1>Estação Meteorológica</h1>
+    <p>Entre para ver os dados em tempo real.</p>
+    <div class="abas" role="tablist">
+      <button role="tab" id="aba-entrar" aria-selected="true">Entrar</button>
+      <button role="tab" id="aba-criar" aria-selected="false">Criar conta</button>
+    </div>
+    <form id="form" novalidate>
+      <div id="campo-nome" hidden>
+        <label for="nome">Nome</label>
+        <input id="nome" autocomplete="name">
+      </div>
+      <label for="email">E-mail</label>
+      <input id="email" type="email" autocomplete="email">
+      <label for="senha">Palavra-passe</label>
+      <input id="senha" type="password" autocomplete="current-password">
+      <p id="erro" role="alert"></p>
+      <button class="btn" id="enviar" type="submit">Entrar</button>
+    </form>
+  </div>
+</section>
+
+<!-- ============ PAINEL ============ -->
+<div id="app" hidden>
+  <header>
+    <h1>Painel da Estação</h1>
+    <div class="quem"><span id="quem"></span><button class="btn sec" id="sair">Sair</button></div>
+  </header>
+  <main>
+    <section class="cartao" aria-label="Leituras atuais">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        <h2 style="margin:0">Agora</h2>
+        <span class="vivo"><i class="ponto" id="p-vivo"></i><span id="t-vivo">A carregar…</span></span>
+      </div>
+      <div class="leitura">
+        <div id="vt"><div class="grande"><span id="v-temp">--</span><small>°C</small></div><div class="rot">Temperatura</div></div>
+        <div id="vh"><div class="grande"><span id="v-hum">--</span><small>%</small></div><div class="rot">Humidade</div></div>
+        <div><div class="grande" style="font-size:1.6rem;padding-top:14px" id="v-hora">--</div><div class="rot">Última leitura</div></div>
+      </div>
+    </section>
+
+    <section class="cartao" aria-label="Estado dos componentes">
+      <h2>Estado dos componentes</h2>
+      <div class="estados" id="estados"></div>
+    </section>
+
+    <section class="cartao" aria-label="Gráfico">
+      <h2>Últimas leituras</h2>
+      <canvas id="cv" role="img" aria-label="Gráfico de temperatura e humidade"></canvas>
+      <div class="legenda"><span><i style="background:var(--temp)"></i>Temperatura (°C)</span><span><i style="background:var(--hum)"></i>Humidade (%)</span></div>
+    </section>
+
+    <section class="cartao tab" aria-label="Tabela">
+      <h2>Registos recentes</h2>
+      <table><thead><tr><th>Hora</th><th>Temperatura</th><th>Humidade</th></tr></thead><tbody id="corpo"></tbody></table>
+    </section>
+
+    <section class="cartao" aria-label="Descarregar">
+      <h2>Descarregar dados</h2>
+      <div class="acoes">
+        <button class="btn" id="b-csv">Descarregar CSV</button>
+        <button class="btn sec" id="b-json">Descarregar JSON</button>
+      </div>
+      <p class="nota" id="nota-dados"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ===================== CONFIGURAÇÃO ===================== */
+const CONFIG = {
+  modo: "demo",              // "demo" (dados simulados) ou "thingspeak" (dados reais)
+  canalId: "SEU_CANAL_ID",   // ThingSpeak: ID do canal
+  chaveLeitura: "",          // ThingSpeak: Read API Key (deixe vazio se o canal for público)
+  intervaloSeg: 15,          // de quanto em quanto tempo o painel atualiza
+  offlineMin: 3              // minutos sem dados para considerar a estação offline
+  /* Campos do canal ThingSpeak:
+     field1=temperatura, field2=humidade, field3=SD, field4=WiFi, field5=sensor, field6=servidor
+     (field3 a field6: 1 = OK, 0 = falha) */
+};
+
+/* ===================== UTILITÁRIOS ===================== */
+const $ = s => document.querySelector(s);
+const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const ler = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+async function hash(txt) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+const fmtHora = iso => new Date(iso).toLocaleString("pt-PT", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit" });
+
+/* ===================== CADASTRO E LOGIN ===================== */
+let criar = false;
+function mudarAba(c) {
+  criar = c;
+  $("#aba-entrar").setAttribute("aria-selected", !c);
+  $("#aba-criar").setAttribute("aria-selected", c);
+  $("#campo-nome").hidden = !c;
+  $("#enviar").textContent = c ? "Criar conta" : "Entrar";
+  $("#senha").autocomplete = c ? "new-password" : "current-password";
+  $("#erro").textContent = "";
+}
+$("#aba-entrar").onclick = () => mudarAba(false);
+$("#aba-criar").onclick = () => mudarAba(true);
+
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const nome = $("#nome").value.trim(), email = $("#email").value.trim().toLowerCase(), senha = $("#senha").value;
+  const erro = m => $("#erro").textContent = m;
+  if (!/^\S+@\S+\.\S+$/.test(email)) return erro("Escreva um e-mail válido.");
+  if (senha.length < 6) return erro("A palavra-passe precisa de pelo menos 6 caracteres.");
+  const utilizadores = ler("utilizadores") || [];
+  const h = await hash(senha);
+
+  if (criar) {
+    if (!nome) return erro("Escreva o seu nome.");
+    if (utilizadores.some(u => u.email === email)) return erro("Este e-mail já tem conta. Use Entrar.");
+    utilizadores.push({ nome, email, hash: h });
+    guardar("utilizadores", utilizadores);
+    iniciarSessao({ nome, email });
+  } else {
+    const u = utilizadores.find(u => u.email === email && u.hash === h);
+    if (!u) return erro("E-mail ou palavra-passe incorretos.");
+    iniciarSessao({ nome: u.nome, email: u.email });
+  }
+});
+
+function iniciarSessao(u) {
+  guardar("sessao", u);
+  $("#form").reset();
+  entrar(u);
+}
+$("#sair").onclick = () => {
+  localStorage.removeItem("sessao");
+  clearInterval(temporizador);
+  $("#app").hidden = true;
+  $("#auth").hidden = false;
+  mudarAba(false);
+};
+
+/* ===================== DADOS ===================== */
+let dados = [], temporizador = null;
+
+function gerar(ms) {
+  const base = 26 + 4 * Math.sin(ms / 6e5);
+  return { t: new Date(ms).toISOString(), temp: +(base + Math.random()).toFixed(1),
+           hum: +(60 - (base - 26) * 3 + Math.random() * 2).toFixed(1), sd: 1, wifi: 1, sensor: 1, srv: 1 };
+}
+function demo() {
+  const agora = Date.now();
+  if (!dados.length) for (let i = 39; i >= 0; i--) dados.push(gerar(agora - i * 60000));
+  else dados.push(gerar(agora));
+  return dados.slice(-300);
+}
+async function thingspeak() {
+  const chave = CONFIG.chaveLeitura ? "&api_key=" + CONFIG.chaveLeitura : "";
+  const r = await fetch(`https://api.thingspeak.com/channels/${CONFIG.canalId}/feeds.json?results=500${chave}`);
+  if (!r.ok) throw new Error("ThingSpeak " + r.status);
+  const j = await r.json();
+  const n = v => v == null ? null : +v;
+  return j.feeds.map(x => ({ t: x.created_at, temp: n(x.field1), hum: n(x.field2),
+    sd: n(x.field3), wifi: n(x.field4), sensor: n(x.field5), srv: n(x.field6) })).filter(x => x.temp != null);
+}
+async function carregar() {
+  try {
+    dados = CONFIG.modo === "demo" ? demo() : await thingspeak();
+    desenhar();
+  } catch (e) {
+    $("#p-vivo").className = "ponto erro";
+    $("#t-vivo").textContent = "Sem ligação aos dados";
+  }
+}
+function entrar(u) {
+  $("#auth").hidden = true;
+  $("#app").hidden = false;
+  $("#quem").textContent = u.nome;
+  $("#nota-dados").textContent = CONFIG.modo === "demo"
+    ? "Modo de demonstração: os dados são simulados."
+    : "Os ficheiros contêm o histórico recebido na nuvem (até 500 registos).";
+  dados = [];
+  carregar();
+  clearInterval(temporizador);
+  temporizador = setInterval(carregar, (CONFIG.modo === "demo" ? 5 : CONFIG.intervaloSeg) * 1000);
+}
+
+/* ===================== DESENHO ===================== */
+const COMPONENTES = [
+  ["sensor", "Sensor DHT22", "Temperatura e humidade"],
+  ["sd", "Cartão SD", "Registo local"],
+  ["wifi", "WiFi", "Ligação à rede"],
+  ["srv", "Servidor", "Envio dos dados"]
+];
+function desenhar() {
+  const u = dados[dados.length - 1];
+  if (!u) { $("#t-vivo").textContent = "Ainda sem dados"; return; }
+  const idade = (Date.now() - new Date(u.t)) / 60000;
+  const online = idade <= CONFIG.offlineMin;
+
+  $("#p-vivo").className = "ponto " + (online ? "ok" : "erro");
+  $("#t-vivo").textContent = online ? "Estação online" : "Estação offline (sem dados há " + Math.round(idade) + " min)";
+  $("#v-temp").textContent = u.temp.toFixed(1);
+  $("#v-hum").textContent = u.hum == null ? "--" : u.hum.toFixed(1);
+  $("#v-hora").textContent = fmtHora(u.t);
+
+  $("#estados").innerHTML = COMPONENTES.map(([k, nome, desc]) => {
+    const v = online ? u[k] : null;
+    const cls = v === 1 ? "ok" : v === 0 ? "erro" : "";
+    const txt = !online ? "Sem sinal" : v === 1 ? "A funcionar" : v === 0 ? "Com falha" : "Sem informação";
+    return `<div class="comp"><b><i class="ponto ${cls}"></i>${nome}</b><span>${desc}</span><em>${txt}</em></div>`;
+  }).join("");
+
+  $("#corpo").innerHTML = dados.slice(-8).reverse().map(o =>
+    `<tr><td>${fmtHora(o.t)}</td><td>${o.temp.toFixed(1)} °C</td><td>${o.hum == null ? "--" : o.hum.toFixed(1) + " %"}</td></tr>`).join("");
+
+  grafico();
+}
+function grafico() {
+  const c = $("#cv"), r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  c.width = r.width * d; c.height = r.height * d;
+  const x = c.getContext("2d"); x.scale(d, d);
+  const W = r.width, H = r.height, p = { l: 36, r: 36, t: 10, b: 22 };
+  const cs = getComputedStyle(document.body);
+  const pts = dados.slice(-100);
+  x.strokeStyle = cs.getPropertyValue("--linha"); x.lineWidth = 1;
+  x.beginPath(); x.moveTo(p.l, H - p.b); x.lineTo(W - p.r, H - p.b); x.stroke();
+
+  const serie = (k, cor, lado) => {
+    const v = pts.map(o => o[k]).filter(y => y != null);
+    if (!v.length) return;
+    const mn = Math.min(...v) - 1, mx = Math.max(...v) + 1;
+    x.strokeStyle = cor; x.lineWidth = 2; x.beginPath();
+    pts.forEach((o, i) => {
+      if (o[k] == null) return;
+      const px = p.l + i / (pts.length - 1 || 1) * (W - p.l - p.r);
+      const py = p.t + (1 - (o[k] - mn) / (mx - mn)) * (H - p.t - p.b);
+      i ? x.lineTo(px, py) : x.moveTo(px, py);
+    });
+    x.stroke();
+    x.fillStyle = cor; x.font = "11px system-ui";
+    x.textAlign = lado === "l" ? "right" : "left";
+    const px = lado === "l" ? p.l - 5 : W - p.r + 5;
+    x.fillText(mx.toFixed(0), px, p.t + 8); x.fillText(mn.toFixed(0), px, H - p.b);
+  };
+  serie("temp", cs.getPropertyValue("--temp").trim(), "l");
+  serie("hum", cs.getPropertyValue("--hum").trim(), "r");
+
+  x.fillStyle = cs.getPropertyValue("--suave"); x.font = "11px system-ui";
+  const hh = o => new Date(o.t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  x.textAlign = "left"; x.fillText(hh(pts[0]), p.l, H - 6);
+  x.textAlign = "right"; x.fillText(hh(pts[pts.length - 1]), W - p.r, H - 6);
+}
+window.addEventListener("resize", () => { if (dados.length) grafico(); });
+
+/* ===================== DESCARREGAR ===================== */
+function baixar(tipo) {
+  if (!dados.length) return;
+  const csv = "hora,temperatura_C,humidade_pct,sd,wifi,sensor,servidor\n" +
+    dados.map(o => [o.t, o.temp, o.hum, o.sd, o.wifi, o.sensor, o.srv].map(v => v ?? "").join(",")).join("\n");
+  const conteudo = tipo === "csv" ? csv : JSON.stringify(dados, null, 2);
+  const blob = new Blob([conteudo], { type: tipo === "csv" ? "text/csv" : "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "dados_meteorologicos." + tipo;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+$("#b-csv").onclick = () => baixar("csv");
+$("#b-json").onclick = () => baixar("json");
+
+/* ===================== ARRANQUE ===================== */
+const sessao = ler("sessao");
+if (sessao) entrar(sessao);
+</script>
+</body>
+</html>
